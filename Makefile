@@ -6,8 +6,8 @@ IMAGE ?= $(REGISTRY)/bot-army:latest
 K8S_NAMESPACE ?= bot-army
 K8S_DIR = deploy/kubernetes
 
-.PHONY: help deps get nats start-nats run start iex test format compile clean reset-nats check push-and-publish bump-version
-.PHONY: docker-build docker-push docker-run docker-show-base-image k8s-deploy k8s-deploy-nats k8s-deploy-app k8s-destroy bump-version
+.PHONY: help deps get nats start-nats run start iex test format compile clean reset-nats check push-and-publish
+.PHONY: docker-build docker-push docker-run docker-show-base-image k8s-deploy k8s-deploy-nats k8s-deploy-app k8s-destroy
 
 # Default target: show help
 help:
@@ -55,7 +55,7 @@ test:
 format:
 	$(MIX) format
 
-compile:
+_compile-impl:
 	$(MIX) compile
 
 clean:
@@ -119,19 +119,12 @@ k8s-destory: k8s-destroy
 push-and-publish:
 	@git push && $(MAKE) publish-release
 
-bump-version:
-	@if [ -z "$(BUMP)" ]; then echo "Usage: make bump-version BUMP=major|minor|patch"; exit 1; fi
-	@OLD=$$(grep 'version:' mix.exs | head -1 | sed -E 's/.*version: "([^"]+)".*/\1/'); \
-	bash $(SCRIPTS_DIRECTORY)/bump_version.sh mix.exs $(BUMP) > /dev/null; \
-	NEW=$$(grep 'version:' mix.exs | head -1 | sed -E 's/.*version: "([^"]+)".*/\1/'); \
-	echo "✓ Bumped: $$OLD → $$NEW"
 
-push: test compile credo
-	@echo "✅ All validations passed"
-	@echo "$$(date +%s)" > .push-validated
-	@echo "✓ Proof-of-validation created"
-	@$(MAKE) git-push
-
-
-git-push:
-	@git push origin main 2>&1 | tail -3
+# Shared targets (push, credo, pre-push-cleanup, bump-version, git-push).
+# Defined once in bot_army_infra so they cannot drift per repo.
+BOT_ARMY_COMMON_MK := $(abspath $(CURDIR)/../bot_army_infra/make/common.mk)
+ifeq ($(wildcard $(BOT_ARMY_COMMON_MK)),)
+$(warning bot_army_infra not found at $(BOT_ARMY_COMMON_MK) - shared targets unavailable)
+else
+include $(BOT_ARMY_COMMON_MK)
+endif
